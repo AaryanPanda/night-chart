@@ -1,2 +1,4 @@
-Steps: open chart URL (<your chart URL from the exam page>) in headless Chrome; read inline script; each point has a base64 PNG showing the exact revenue in digits (tooltip image). Decode each PNG, upscale, and read the digits (no OCR available, read visually). Map D01..D12 to the integers.
-Script: regex the `points` array from inline script, base64-decode each `image` to PNG, montage at 3x, read digits.
+Chart is a canvas; exact values are embedded as base64 PNG digit images (point.image) in the inline script.
+Steps: open chart URL (<your chart URL from the exam page>), read inline script's `points` array,
+decode each base64 PNG, upscale and read digits; sanity check against bucket*5k (y-axis 25k per 65px, bucket*13px).
+Script: regex the JSON out of the inline script, base64-decode image field to PNG per label, view the digits.
