@@ -1,0 +1,3 @@
+Steps: open chart URL (<your chart URL from the exam page>) in headless Chrome; the inline script holds points[] with label, bucket (coarse) and a base64 PNG per point showing exact revenue digits.
+Decode each PNG (96x33 pixel font), upscale and read the 5 digits; sanity-check against bucket*5k.
+Script: re.search points JSON in inline script -> base64.b64decode(image) -> PIL resize NEAREST -> read digits visually -> report.json.
