@@ -1,4 +1,47 @@
-Chart is a canvas; exact values are embedded as base64 PNG digit images (point.image) in the inline script.
-Steps: open chart URL (<your chart URL from the exam page>), read inline script's `points` array,
-decode each base64 PNG, upscale and read digits; sanity check against bucket*5k (y-axis 25k per 65px, bucket*13px).
-Script: regex the JSON out of the inline script, base64-decode image field to PNG per label, view the digits.
+Extraction: chart inline script holds per-point base64 PNG of digits (3x scaled pixel font).
+Steps: ga6 open; decode images; split glyphs on empty columns, group identical glyphs (10 groups), label each group by viewing; cross-checked against bar bucket heights (25k per 5 buckets) and tesseract (unreliable).
+Chart URL: <your chart URL from the exam page>
+
+import re,json,base64,io,subprocess,sys
+from PIL import Image
+import numpy as np
+src=open(sys.argv[1]).read()
+pts=json.loads(re.search(r'const \{type,points\}=(\{.*?\});\n',src,re.S).group(1))['points']
+imgs={}
+for p in pts:
+    im=Image.open(io.BytesIO(base64.b64decode(p['image'].split(',')[1]))).convert('L')
+    imgs[p['label']]=im
+# OCR
+ocr={}
+for k,im in imgs.items():
+    a=np.array(im); 
+    if a.mean()<128: a=255-a
+    a=(a>128).astype(np.uint8)*255 if False else a
+    big=Image.fromarray(a).resize((im.width*6,im.height*6),Image.NEAREST)
+    big=big.point(lambda v:255 if v>(a.min()+a.max())/2 else 0)
+    big=Image.fromarray(np.pad(np.array(big),30,constant_values=255))
+    big.save(f'{k}.png')
+    r=subprocess.run(['tesseract',f'{k}.png','-','--psm','7','-c','tessedit_char_whitelist=0123456789'],capture_output=True,text=True).stdout.strip()
+    ocr[k]=r
+# template matching
+glyphs={}
+seqs={}
+for k,im in imgs.items():
+    a=np.array(im); 
+    if a.mean()<128: a=255-a
+    m=a<(a.min()+a.max())/2
+    cols=m.any(0); segs=[];s=None
+    for i,c in enumerate(list(cols)+[False]):
+        if c and s is None:s=i
+        if not c and s is not None:segs.append((s,i));s=None
+    seq=[]
+    for s,e in segs:
+        g=m[:,s:e]; rows=g.any(1); g=g[rows.argmax():len(rows)-rows[::-1].argmax()]
+        key=g.tobytes()+bytes(g.shape)
+        glyphs.setdefault(key,(len(glyphs),g)); seq.append(glyphs[key][0])
+    seqs[k]=seq
+print(len(glyphs),"glyph groups"); 
+for key,(i,g) in glyphs.items():
+    print(i);print("\n".join("".join('#' if v else '.' for v in r) for r in g))
+json.dump({'ocr':ocr,'seqs':seqs},open('res.json','w'))
+for k in imgs:print(k,ocr[k],seqs[k])
